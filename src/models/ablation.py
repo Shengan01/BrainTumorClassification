@@ -4,8 +4,8 @@ def get_ablation_model(name, num_classes=4):
     """
     Factory function to get ablation models for both Hybrid and TinyHybrid.
     
-    Hybrid ablations test the full 0.88 GFLOP model.
-    TinyHybrid ablations test the ultra-efficient 0.05 GFLOP model.
+    Hybrid ablations test the full 2.95 GMAC model.
+    TinyHybrid ablations test the ultra-efficient 0.055 GMAC model.
     """
     # ===== HYBRID ABLATIONS =====
     if name == "Hybrid: No Channel Attn":

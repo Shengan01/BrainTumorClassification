@@ -227,7 +227,7 @@ class HybridTumorClassifier(nn.Module):
     Architecture:
     - CNN: 2-3 stage efficient tokenizer (depthwise separable)
     - Transformer: 4-layer encoder (4 heads, 256 dim, 512 MLP)
-    - ~0.88 GFLOPs, ~1.1M params (with 3 CNN layers)
+    - ~2.95 GMACs, ~2.25M params (with 3 CNN layers)
     
     Args:
         block_type: Type of convolutional block ('residual', 'simple', 'inverted'). Default 'residual'.
@@ -372,7 +372,7 @@ class TinyHybrid(nn.Module):
     - Transformer: 2-layer encoder (2 heads, 64 dim, 128 MLP)
     - Attention Pooling
     - Dropout (0.1)
-    - ~0.05 GFLOPs, ~0.04M params
+    - ~0.055 GMACs, ~0.089M params
     
     All features can be disabled for ablation studies.
     

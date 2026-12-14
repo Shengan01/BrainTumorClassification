@@ -58,11 +58,13 @@ def plot_class_distribution(train_ds, val_ds, test_ds, class_names):
     plt.bar(x, val_counts, width, label='Val')
     plt.bar(x + width, test_counts, width, label='Test')
     
-    plt.xlabel('Classes')
-    plt.ylabel('Number of Samples')
-    plt.title('Dataset Distribution per Class')
-    plt.xticks(x, class_names)
-    plt.legend()
+    plt.rcParams.update({'font.size': 16})
+    plt.xlabel('Classes', fontsize=16)
+    plt.ylabel('Number of Samples', fontsize=16)
+    plt.title('Dataset Distribution per Class', fontsize=16)
+    plt.xticks(x, class_names, fontsize=16)
+    plt.yticks(fontsize=16)
+    plt.legend(fontsize=16)
     plt.grid(axis='y', alpha=0.3)
     
     plt.savefig(os.path.join(VISUALIZATIONS_DIR, "dataset_distribution.png"))

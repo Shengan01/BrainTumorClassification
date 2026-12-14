@@ -34,20 +34,21 @@ def plot_metrics_per_model(models_stats, save_dir=None):
     plt.close()
 
 def plot_confusion_matrix(cm, class_names, model_name="Model", accuracy=None, auc=None):
+    plt.rcParams.update({'font.size': 16})
     plt.figure(figsize=(10, 8))
     sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', 
-                xticklabels=class_names, yticklabels=class_names)
+                xticklabels=class_names, yticklabels=class_names, annot_kws={"size": 16})
     
     # Build title with metrics
     title = f"{model_name}"
     if accuracy is not None and auc is not None:
         subtitle = f"Accuracy: {accuracy:.2%} | AUC: {auc:.4f}"
-        plt.title(f"{title}\n{subtitle}", fontweight='bold', fontsize=12)
+        plt.title(f"{title}\n{subtitle}", fontweight='bold', fontsize=16)
     else:
-        plt.title(title, fontweight='bold', fontsize=12)
+        plt.title(title, fontweight='bold', fontsize=16)
     
-    plt.ylabel('True Label')
-    plt.xlabel('Predicted Label')
+    plt.ylabel('True Label', fontsize=16)
+    plt.xlabel('Predicted Label', fontsize=16)
     safe_name = model_name.lower().replace(' ', '_').replace('/', '_')
     plt.savefig(os.path.join(VISUALIZATIONS_DIR, f"confusion_matrix_{safe_name}.png"), dpi=150)
     plt.close()
@@ -186,7 +187,7 @@ def plot_final_results_table(results_list, save_name="final_results_table"):
         colColours=['#4CAF50'] * 3
     )
     table.auto_set_font_size(False)
-    table.set_fontsize(10)
+    table.set_fontsize(12)
     table.scale(1.2, 1.5)
     
     # Style header
@@ -195,7 +196,7 @@ def plot_final_results_table(results_list, save_name="final_results_table"):
             cell.set_text_props(weight='bold', color='white')
         cell.set_edgecolor('lightgrey')
     
-    plt.title("Final Test Results (Sorted by Accuracy)", fontweight='bold', fontsize=12, pad=20)
+    plt.title("Final Test Results (Sorted by Accuracy)", fontweight='bold', fontsize=16, pad=20)
     plt.savefig(os.path.join(VISUALIZATIONS_DIR, f"{save_name}.png"), dpi=150, bbox_inches='tight', facecolor='white')
     plt.close()
     print(f"Results table saved to {VISUALIZATIONS_DIR}/{save_name}.png")

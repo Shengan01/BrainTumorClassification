@@ -368,7 +368,8 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
     num_classes = len(class_names)
     # 4 rows: Original, CNN (thresholded), SmoothGrad, Transformer Attention
     fig, axes = plt.subplots(4, num_classes, figsize=(num_classes*3, 12))
-    fig.suptitle(f"Enhanced Attention Analysis - {model_name}", fontsize=14, fontweight='bold')
+    plt.rcParams.update({'font.size':  16})
+    fig.suptitle(f"Attention Analysis - {model_name}", fontsize=16, fontweight='bold')
     
     import cv2
     
@@ -397,7 +398,7 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
         axes[0, i].set_title(f"True: {class_names[sample_labels[i]]}")
         axes[0, i].axis('off')
         if i == 0:
-            axes[0, i].set_ylabel("Original", fontsize=10)
+            axes[0, i].set_ylabel("Original", fontsize=16)
         
         # Row 1: CNN Feature activation (THRESHOLDED - top 25% only)
         if cnn_features is not None:
@@ -410,14 +411,14 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
             
             axes[1, i].imshow(img_np)
             axes[1, i].imshow(cnn_map_resized, cmap='jet', alpha=0.6)
-            axes[1, i].set_title(f"CNN (Top {100-CNN_VIZ_PERCENTILE}%)")
+            axes[1, i].set_title(f"GradCAM")
             axes[1, i].axis('off')
         else:
             axes[1, i].imshow(img_np)
             axes[1, i].set_title("No CNN layer")
             axes[1, i].axis('off')
         if i == 0:
-            axes[1, i].set_ylabel("CNN Features", fontsize=10)
+            axes[1, i].set_ylabel("CNN Features", fontsize=16)
         
         # Row 2: SmoothGrad saliency
         if smoothgrad is not None:
@@ -428,10 +429,10 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
             
             axes[2, i].imshow(img_np)
             axes[2, i].imshow(grad_map, cmap='jet', alpha=0.6)
-            axes[2, i].set_title(f"Pred: {class_names[pred]}")
+            axes[2, i].set_title("SmoothGrad")
             axes[2, i].axis('off')
         if i == 0:
-            axes[2, i].set_ylabel("SmoothGrad", fontsize=10)
+            axes[2, i].set_ylabel("SmoothGrad", fontsize=16)
         
         # Row 3: Transformer Attention (if available)
         if transformer_attn is not None:
@@ -449,7 +450,7 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
             axes[3, i].set_title("No Transformer")
             axes[3, i].axis('off')
         if i == 0:
-            axes[3, i].set_ylabel("Attn Weights", fontsize=10)
+            axes[3, i].set_ylabel("Attn Weights", fontsize=16)
     
     plt.tight_layout()
     safe_name = model_name.lower().replace(" ", "_")
@@ -604,7 +605,7 @@ def _generate_single_ablation_image(model, model_name, sample_images, sample_lab
     import cv2
     
     fig, axes = plt.subplots(3, num_classes, figsize=(num_classes*3, 9))
-    fig.suptitle(f"Enhanced Analysis - {model_name}", fontsize=14, fontweight='bold')
+    fig.suptitle(f"Attention Analysis - {model_name}", fontsize=14, fontweight='bold')
     
     for i in range(num_classes):
         input_tensor = sample_images[i:i+1].to(device)
@@ -628,7 +629,7 @@ def _generate_single_ablation_image(model, model_name, sample_images, sample_lab
         axes[0, i].set_title(f"True: {class_names[sample_labels[i]]}")
         axes[0, i].axis('off')
         if i == 0:
-            axes[0, i].set_ylabel("Original", fontsize=10)
+            axes[0, i].set_ylabel("Original", fontsize=16)
         
         # Row 1: CNN Feature activation (THRESHOLDED)
         if cnn_features is not None:
@@ -640,14 +641,14 @@ def _generate_single_ablation_image(model, model_name, sample_images, sample_lab
             
             axes[1, i].imshow(img_np)
             axes[1, i].imshow(cnn_map_resized, cmap='jet', alpha=0.6)
-            axes[1, i].set_title(f"CNN (Top {100-CNN_VIZ_PERCENTILE}%)")
+            axes[1, i].set_title(f"GradCAM")
             axes[1, i].axis('off')
         else:
             axes[1, i].imshow(img_np)
             axes[1, i].set_title("No CNN layer")
             axes[1, i].axis('off')
         if i == 0:
-            axes[1, i].set_ylabel("CNN Features", fontsize=10)
+            axes[1, i].set_ylabel("CNN Features", fontsize=16)
         
         # Row 2: SmoothGrad saliency
         if smoothgrad is not None:
@@ -658,10 +659,10 @@ def _generate_single_ablation_image(model, model_name, sample_images, sample_lab
             
             axes[2, i].imshow(img_np)
             axes[2, i].imshow(grad_map, cmap='jet', alpha=0.6)
-            axes[2, i].set_title(f"Pred: {class_names[pred]}")
+            axes[2, i].set_title("SmoothGrad")
             axes[2, i].axis('off')
         if i == 0:
-            axes[2, i].set_ylabel("SmoothGrad", fontsize=10)
+            axes[2, i].set_ylabel("SmoothGrad", fontsize=16)
     
     plt.tight_layout()
     save_path = os.path.join(VISUALIZATIONS_DIR, f"hybrid_attention_{safe_name}.png")

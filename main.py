@@ -11,15 +11,14 @@ from src.config import (DEVICE, CLASS_NAMES, EXPERIMENTS_DIR, CV_DIR, STATS_DIR,
 # Set seed for full reproducibility
 set_seed()
 
-from src.data.dataset import (get_data_path, get_dataloaders, get_datasets, 
-                               get_sartaj_data_path, get_pkdarabi_data_path, get_external_test_dataset)
+from src.data.dataset import get_data_path, get_dataloaders, get_datasets
 from src.models.hybrid import HybridTumorClassifier, TinyHybrid
 from src.models.ablation import get_ablation_model, ABLATION_NAMES
 from src.models.baselines import get_baselines
 from src.training.trainer import train_model
 from src.evaluation.metrics import test_and_report
 from src.evaluation.interpretability import analyze_with_shap, improved_gradcam_visualization
-from src.evaluation.analysis import analyze_model_complexity, analyze_probability_distribution, compare_efficiency
+from src.evaluation.analysis import analyze_model_complexity, analyze_probability_distribution, compare_efficiency, benchmark_all_models
 from src.evaluation.performance import measure_model_metrics
 from src.visualization.plots import plot_confusion_matrix, create_architecture_diagram
 from src.visualization.eda import imshow_samples, plot_class_distribution
@@ -38,7 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description="Tumor Classifier Refactored")
     parser.add_argument("--mode", type=str, required=True, 
                         choices=["train", "cv", "ablation", "visualize", "analyze", 
-                                 "baselines", "compare", "profile", "eda", "pipeline", "test", "cross_eval"])
+                                 "baselines", "compare", "profile", "benchmark", "eda", "pipeline", "test", "cross_eval"])
     parser.add_argument("--model", type=str, default="Hybrid", help="Model name")
     parser.add_argument("--epochs", type=int, default=None, help="Override epochs")
     parser.add_argument("--batch_size", type=int, default=32)
@@ -419,12 +418,12 @@ def main():
         
         data_path = get_data_path()
         
-        # Hybrid Model (1 channel) - Use new Hybrid Attention method
-        hybrid_path = os.path.join(EXPERIMENTS_DIR, "hybrid_model.pth")
+        # TinyHybrid Model (1 channel) - Use new Hybrid Attention method
+        hybrid_path = os.path.join(EXPERIMENTS_DIR, "tinyhybrid_model.pth")
             
         if os.path.exists(hybrid_path):
-            print("\n--- Hybrid Model (Hybrid Attention) ---")
-            model = HybridTumorClassifier(num_classes=4).to(DEVICE)
+            print("\n--- TinyHybrid Model (Hybrid Attention) ---")
+            model = TinyHybrid(num_classes=4).to(DEVICE)
             model.load_state_dict(torch.load(hybrid_path, map_location=DEVICE))
             _, _, test_ds = get_datasets(data_path, channels=1)
             _, _, test_loader = get_dataloaders(test_ds, test_ds, test_ds, batch_size=4, shuffle_test=False)
@@ -432,30 +431,30 @@ def main():
             # 4-row analysis (Original, CNN, SmoothGrad, Transformer)
             try:
                 from src.evaluation.interpretability import hybrid_attention_map
-                hybrid_attention_map(model, test_loader, DEVICE, CLASS_NAMES, model_name="Hybrid")
+                hybrid_attention_map(model, test_loader, DEVICE, CLASS_NAMES, model_name="TinyHybrid")
             except Exception as e:
-                print(f"Hybrid 4-row failed: {e}")
+                print(f"TinyHybrid 4-row failed: {e}")
             
             # Compact single-row visualization (just hybrid attention)
             try:
-                hybrid_attention_compact(model, test_loader, DEVICE, CLASS_NAMES, model_name="Hybrid")
+                hybrid_attention_compact(model, test_loader, DEVICE, CLASS_NAMES, model_name="TinyHybrid")
             except Exception as e:
-                print(f"Hybrid Compact failed: {e}")
+                print(f"TinyHybrid Compact failed: {e}")
             
             # Also run the other methods for comparison
             try:
                 from src.evaluation.interpretability import analyze_with_shap
-                analyze_with_shap(model, test_loader, DEVICE, CLASS_NAMES, model_name="Hybrid")
+                analyze_with_shap(model, test_loader, DEVICE, CLASS_NAMES, model_name="TinyHybrid")
             except Exception as e:
-                print(f"Hybrid SHAP failed: {e}")
+                print(f"TinyHybrid SHAP failed: {e}")
             try:
-                integrated_gradients_captum(model, test_loader, DEVICE, CLASS_NAMES, model_name="Hybrid")
+                integrated_gradients_captum(model, test_loader, DEVICE, CLASS_NAMES, model_name="TinyHybrid")
             except Exception as e:
-                print(f"Hybrid IG failed: {e}")
+                print(f"TinyHybrid IG failed: {e}")
             try:
-                occlusion_sensitivity(model, test_loader, DEVICE, CLASS_NAMES, model_name="Hybrid")
+                occlusion_sensitivity(model, test_loader, DEVICE, CLASS_NAMES, model_name="TinyHybrid")
             except Exception as e:
-                print(f"Hybrid Occlusion failed: {e}")
+                print(f"TinyHybrid Occlusion failed: {e}")
         
         # Ablation Comparison - visualize all ablation models side by side
         print("\n--- Ablation Model Comparison ---")
@@ -530,6 +529,13 @@ def main():
     # =========================================================================
     elif args.mode == "profile":
         measure_model_metrics(lambda: HybridTumorClassifier(num_classes=4), DEVICE)
+
+    # =========================================================================
+    # BENCHMARK MODE (Inference Time & Memory for all models)
+    # =========================================================================
+    elif args.mode == "benchmark":
+        print("Running comprehensive benchmark for all models...")
+        benchmark_all_models(device=DEVICE, num_runs=100, batch_size=1)
 
     # =========================================================================
     # EDA MODE
@@ -631,64 +637,118 @@ def main():
             return
         
         # External datasets to evaluate
-        external_datasets = [
-            ("Sartaj", get_sartaj_data_path, 1),  # (name, download_fn, channels for hybrid)
-        ]
+        # Using Bangladesh Brain Cancer MRI dataset (6056 images, 3 tumor types) - independent!
+        # Classes: brain_glioma -> Glioma, brain_menin -> Meningioma, brain_tumor -> Pituitary
+        from src.data.dataset import get_bangladesh_data_path, BangladeshDataset
+        
+        print("\n--- Evaluating on Bangladesh Brain Cancer MRI Dataset (3-class: Glioma, Meningioma, Pituitary) ---")
+        data_path = get_bangladesh_data_path()
+        if data_path is None:
+            print("  Failed to download Bangladesh dataset, skipping...")
+            return
         
         all_results = []
         
-        for dataset_name, download_fn, _ in external_datasets:
-            print(f"\n--- Evaluating on {dataset_name} Dataset ---")
-            data_path = download_fn()
-            if data_path is None:
-                print(f"  Failed to download {dataset_name}, skipping...")
+        # Create transforms
+        from torchvision import transforms
+        transform_1ch = transforms.Compose([
+            transforms.Resize((224, 224)),
+            transforms.Grayscale(num_output_channels=1),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.5], std=[0.5])
+        ])
+        transform_3ch = transforms.Compose([
+            transforms.Resize((224, 224)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+        ])
+        
+        try:
+            test_ds_1ch = BangladeshDataset(data_path, transform=transform_1ch)
+            _, _, test_loader_1ch = get_dataloaders(test_ds_1ch, test_ds_1ch, test_ds_1ch, batch_size=args.batch_size)
+            print(f"  Dataset classes: {test_ds_1ch.classes}")
+            print(f"  Total images: {len(test_ds_1ch)}")
+        except Exception as e:
+            print(f"  Error loading 1-channel data: {e}")
+            import traceback
+            traceback.print_exc()
+            return
+        
+        # Load with 3 channels for baselines
+        try:
+            test_ds_3ch = BangladeshDataset(data_path, transform=transform_3ch)
+            _, _, test_loader_3ch = get_dataloaders(test_ds_3ch, test_ds_3ch, test_ds_3ch, batch_size=args.batch_size)
+        except Exception as e:
+            test_loader_3ch = None
+        
+        # Evaluate each model with 3-class evaluation (tumor types only)
+        from sklearn.metrics import roc_auc_score
+        
+        for model_name, model in models_to_eval.items():
+            is_hybrid = model_name in ['Hybrid', 'TinyHybrid'] or model_name.startswith('Hybrid:') or model_name.startswith('Tiny:')
+            loader = test_loader_1ch if is_hybrid else test_loader_3ch
+            
+            if loader is None:
                 continue
             
-            # Load with 1 channel for Hybrid models
             try:
-                test_ds_1ch = get_external_test_dataset(data_path, channels=1)
-                _, _, test_loader_1ch = get_dataloaders(test_ds_1ch, test_ds_1ch, test_ds_1ch, batch_size=args.batch_size)
-            except Exception as e:
-                print(f"  Error loading 1-channel data: {e}")
-                continue
-            
-            # Load with 3 channels for baselines
-            try:
-                test_ds_3ch = get_external_test_dataset(data_path, channels=3)
-                _, _, test_loader_3ch = get_dataloaders(test_ds_3ch, test_ds_3ch, test_ds_3ch, batch_size=args.batch_size)
-            except Exception as e:
-                test_loader_3ch = None
-            
-            # Evaluate each model
-            for model_name, model in models_to_eval.items():
-                # Hybrid-based models use 1 channel, baselines use 3 channels
-                is_hybrid = model_name in ['Hybrid', 'TinyHybrid'] or model_name.startswith('Hybrid:') or model_name.startswith('Tiny:')
-                loader = test_loader_1ch if is_hybrid else test_loader_3ch
+                model.eval()
+                correct = 0
+                total = 0
+                all_preds = []
+                all_labels = []
+                all_probs = []
                 
-                if loader is None:
-                    continue
+                with torch.no_grad():
+                    for images, labels in loader:
+                        images = images.to(DEVICE)
+                        outputs = model(images)
+                        
+                        # Extract only tumor type logits: Glioma(0), Meningioma(1), Pituitary(3)
+                        # Map to evaluation indices: 0, 1, 2
+                        outputs_3class = outputs[:, [0, 1, 3]]  # Select Glioma, Meningioma, Pituitary
+                        probs_3class = torch.softmax(outputs_3class, dim=1)
+                        _, predicted = torch.max(outputs_3class, 1)
+                        
+                        all_preds.extend(predicted.cpu().numpy())
+                        all_labels.extend(labels.numpy())
+                        all_probs.extend(probs_3class.cpu().numpy())
+                        
+                        correct += (predicted.cpu() == labels).sum().item()
+                        total += labels.size(0)
                 
+                accuracy = correct / total
+                
+                # Calculate 3-class AUC (one-vs-rest)
                 try:
-                    acc, report, auc, cm, per_class = test_and_report(model, loader, DEVICE, CLASS_NAMES)
-                    print(f"  {model_name}: Acc={acc:.4f}, AUC={auc:.4f}")
-                    all_results.append({
-                        'Dataset': dataset_name,
-                        'Model': model_name,
-                        'Accuracy': acc,
-                        'AUC': auc
-                    })
-                except Exception as e:
-                    print(f"  {model_name} failed: {e}")
+                    all_probs = np.array(all_probs)
+                    all_labels_np = np.array(all_labels)
+                    auc = roc_auc_score(all_labels_np, all_probs, multi_class='ovr', average='macro')
+                except Exception as auc_e:
+                    print(f"    AUC calculation failed: {auc_e}")
+                    auc = 0.0
+                
+                print(f"  {model_name}: Accuracy={accuracy:.4f}, AUC={auc:.4f}")
+                all_results.append({
+                    'Dataset': 'Bangladesh',
+                    'Model': model_name,
+                    'Accuracy': accuracy,
+                    'AUC': auc
+                })
+            except Exception as e:
+                print(f"  {model_name} failed: {e}")
+                import traceback
+                traceback.print_exc()
         
         # Save and display results
         if all_results:
             df = pd.DataFrame(all_results)
-            df.to_csv(os.path.join(EXPERIMENTS_DIR, "cross_eval_results.csv"), index=False)
+            df.to_csv(os.path.join(EXPERIMENTS_DIR, "cross_eval_bangladesh_results.csv"), index=False)
             print("\n" + "="*60)
-            print("CROSS-DATASET RESULTS SUMMARY")
+            print("CROSS-DATASET EVALUATION RESULTS (3-CLASS TUMOR TYPES)")
             print("="*60)
             print(df.to_string(index=False))
-            print(f"\nResults saved to {EXPERIMENTS_DIR}/cross_eval_results.csv")
+            print(f"\nResults saved to {EXPERIMENTS_DIR}/cross_eval_bangladesh_results.csv")
 
 if __name__ == "__main__":
     main()

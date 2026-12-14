@@ -7,67 +7,86 @@ from src.data.transforms import get_transforms
 from src.config import IMG_SIZE
 
 def get_data_path():
-    print("Checking/Downloading dataset path...")
-    try:
-        path = kagglehub.dataset_download("masoudnickparvar/brain-tumor-mri-dataset")
-        print(f"Dataset path: {path}")
-        return path
-    except Exception as e:
-        print(f"Error downloading dataset: {e}")
-        return 'brain-tumor-mri-dataset' # Fallback
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'brain-tumor-mri-dataset')
+    print(f"Using local dataset path: {path}")
+    return path
 
 
-def get_sartaj_data_path():
-    """Download sartajbhuvaji brain tumor classification dataset (4 classes)."""
-    print("Checking/Downloading Sartaj dataset...")
+
+
+
+def get_bangladesh_data_path():
+    """Download Bangladesh Brain Cancer MRI dataset for 3-class cross-dataset evaluation.
+    Maps: brain_glioma -> Glioma (0), brain_menin -> Meningioma (1), brain_tumor -> Pituitary (3)
+    No 'No Tumor' class available in this dataset.
+    """
+    print("Checking/Downloading Bangladesh Brain Cancer MRI dataset...")
     try:
-        path = kagglehub.dataset_download("sartajbhuvaji/brain-tumor-classification-mri")
-        print(f"Sartaj dataset path: {path}")
-        return path
+        path = kagglehub.dataset_download("orvile/brain-cancer-mri-dataset")
+        # Navigate to correct subfolder
+        data_path = os.path.join(path, "Brain_Cancer raw MRI data", "Brain_Cancer")
+        print(f"Bangladesh dataset path: {data_path}")
+        return data_path
     except Exception as e:
-        print(f"Error downloading Sartaj dataset: {e}")
+        print(f"Error downloading Bangladesh dataset: {e}")
         return None
 
 
-def get_pkdarabi_data_path():
-    """Download pkdarabi medical image dataset (4 classes)."""
-    print("Checking/Downloading PKDarabi dataset...")
-    try:
-        path = kagglehub.dataset_download("pkdarabi/medical-image-dataset-brain-tumor-detection")
-        print(f"PKDarabi dataset path: {path}")
-        return path
-    except Exception as e:
-        print(f"Error downloading PKDarabi dataset: {e}")
-        return None
+# Bangladesh dataset class mapping to our training order
+# brain_glioma -> Glioma (0), brain_menin -> Meningioma (1), brain_tumor -> Pituitary (3)
+# Note: No 'No Tumor' class available
+BANGLADESH_CLASS_MAP = {
+    'brain_glioma': 0,   # Glioma
+    'brain_menin': 1,    # Meningioma  
+    'brain_tumor': 3,    # Pituitary (confirmed)
+}
 
 
-def get_external_test_dataset(data_dir, img_size=None, channels=1):
-    """
-    Load an external dataset for evaluation (test only).
-    Auto-detects structure: Training/Testing folders or direct class folders.
-    """
-    if img_size is None:
-        img_size = IMG_SIZE
-    _, test_transform = get_transforms(img_size, channels)
+class BangladeshDataset(torch.utils.data.Dataset):
+    """Custom dataset for Bangladesh Brain Cancer MRI that maps 3 categories to our classes."""
     
-    # Try common folder structures
-    test_dir = os.path.join(data_dir, 'Testing')
-    if not os.path.exists(test_dir):
-        test_dir = os.path.join(data_dir, 'testing')
-    if not os.path.exists(test_dir):
-        # Try 'Test' folder
-        test_dir = os.path.join(data_dir, 'Test')
-    if not os.path.exists(test_dir):
-        # Maybe the data_dir itself contains class folders
-        test_dir = data_dir
+    def __init__(self, root_path, transform=None):
+        self.root_path = root_path
+        self.transform = transform
+        self.samples = []
+        self.classes = ['Glioma', 'Meningioma', 'Pituitary']  # 3-class evaluation
+        self.class_to_idx = {0: 0, 1: 1, 3: 2}  # Map our indices to 0,1,2 for evaluation
+        
+        # Collect all images from matching folders
+        for folder, class_idx in BANGLADESH_CLASS_MAP.items():
+            folder_path = os.path.join(root_path, folder)
+            if not os.path.isdir(folder_path):
+                print(f"  Warning: folder {folder} not found")
+                continue
+            
+            # Add all images from this folder
+            for img_name in os.listdir(folder_path):
+                img_path = os.path.join(folder_path, img_name)
+                if os.path.isfile(img_path):
+                    # Map to evaluation index (0, 1, 2 for 3-class)
+                    eval_idx = self.class_to_idx[class_idx]
+                    self.samples.append((img_path, eval_idx))
+        
+        print(f"Bangladesh: Loaded {len(self.samples)} images across 3 classes")
+        # Print per-class counts
+        class_counts = {0: 0, 1: 0, 2: 0}
+        for _, label in self.samples:
+            class_counts[label] += 1
+        for idx, name in enumerate(self.classes):
+            print(f"  {name}: {class_counts[idx]} images")
     
-    if not os.path.exists(test_dir):
-        raise FileNotFoundError(f"Could not find test data in {data_dir}")
+    def __len__(self):
+        return len(self.samples)
     
-    test_ds = datasets.ImageFolder(test_dir, transform=test_transform)
-    print(f"Loaded external dataset from {test_dir}: {len(test_ds)} images, {len(test_ds.classes)} classes")
-    print(f"Classes: {test_ds.classes}")
-    return test_ds
+    def __getitem__(self, idx):
+        img_path, label = self.samples[idx]
+        from PIL import Image
+        img = Image.open(img_path).convert('RGB')
+        if self.transform:
+            img = self.transform(img)
+        return img, label
+
+
 
 def get_datasets(data_dir, img_size=None, channels=1, seed=42):
     if img_size is None:

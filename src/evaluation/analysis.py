@@ -1,5 +1,6 @@
-from thop import profile
 import torch
+from torch.utils.flop_counter import FlopCounterMode
+from torch.nn.attention import sdpa_kernel, SDPBackend
 import numpy as np
 import matplotlib.pyplot as plt
 import os
@@ -7,16 +8,33 @@ import pandas as pd
 from src.config import VISUALIZATIONS_DIR, STATS_DIR
 
 def analyze_model_complexity(model, input_res=(1, 224, 224), device='cuda'):
-    """Analyze model complexity using thop. Returns (macs, params) or (None, None) on failure."""
+    """
+    Analyze model complexity. Returns (macs, params) or (None, None) on failure.
+
+    MACs are counted with PyTorch's FlopCounterMode: convolutions, linear layers
+    and the matrix products inside attention. Element-wise operations,
+    normalization and pooling are not counted. thop is not used because it
+    reports nothing for nn.MultiheadAttention.
+    """
+    fastpath = torch.backends.mha.get_fastpath_enabled()
     try:
         model = model.to(device).eval()
-        # Create dummy input with correct shape
         dummy_input = torch.randn(1, *input_res).to(device)
-        macs, params = profile(model, inputs=(dummy_input,), verbose=False)
+
+        # Fused attention kernels hide their matrix products from the counter
+        torch.backends.mha.set_fastpath_enabled(False)
+        with torch.no_grad(), sdpa_kernel(SDPBackend.MATH), FlopCounterMode(display=False) as counter:
+            model(dummy_input)
+        macs = counter.get_total_flops() // 2  # the counter reports 2 FLOPs per MAC
+
+        params = sum(p.numel() for p in model.parameters())
+
         return macs, params
     except Exception as e:
         print(f"Complexity analysis failed for {model.__class__.__name__}: {e}")
         return None, None
+    finally:
+        torch.backends.mha.set_fastpath_enabled(fastpath)
 
 def compare_efficiency(models_dict, device='cuda'):
     """
@@ -43,8 +61,8 @@ def compare_efficiency(models_dict, device='cuda'):
         
     df = pd.DataFrame(results)
     # Round to 2 decimal places for cleaner output
-    df['GFLOPs'] = df['GFLOPs'].round(2)
-    df['Params_M'] = df['Params_M'].round(2)
+    df['GFLOPs'] = df['GFLOPs'].round(3)
+    df['Params_M'] = df['Params_M'].round(3)
     # Sort by GFLOPs for the first chart
     df_flops = df.sort_values(by='GFLOPs', ascending=True).reset_index(drop=True)
     # Sort by Params for the second chart
@@ -56,56 +74,237 @@ def compare_efficiency(models_dict, device='cuda'):
     baseline_flops = hybrid_row['GFLOPs'].values[0] if not hybrid_row.empty else df['GFLOPs'].min()
     baseline_params = hybrid_row['Params_M'].values[0] if not hybrid_row.empty else df['Params_M'].min()
     
-    # Create VERTICAL bar chart
-    fig, axes = plt.subplots(1, 2, figsize=(14, 8))
+    # Create two horizontal bar charts (one below the other)
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 12))
+    plt.rcParams.update({'font.size': 14})
     
-    # Plot 1: GFLOPs (sorted by GFLOPs)
-    n = len(df_flops)
-    x = np.arange(n)
-    colors = plt.cm.viridis(np.linspace(0.2, 0.8, n))
-    
-    ax1 = axes[0]
-    bars1 = ax1.bar(x, df_flops['GFLOPs'], color=colors, edgecolor='black', width=0.6)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(df_flops['Model'], rotation=45, ha='right')
-    ax1.set_ylabel('GFLOPs (lower is better)', fontsize=11)
-    ax1.set_title('Computational Cost', fontsize=12, fontweight='bold')
-    ax1.grid(axis='y', alpha=0.3)
-    
-    # Add labels on top of bars
-    for i, (bar, val) in enumerate(zip(bars1, df_flops['GFLOPs'])):
-        pct = ((val - baseline_flops) / baseline_flops) * 100 if baseline_flops > 0 else 0
-        if df_flops['Model'].iloc[i] == 'Hybrid':
-            label = f"{val:.2f}\n(baseline)"
+    def get_color(model_name):
+        if 'Hybrid' in model_name or 'Tiny' in model_name:
+            return 'limegreen'
+        elif 'Mobile' in model_name:
+            return 'orange'
         else:
-            label = f"{val:.2f}\n({pct:+.0f}%)"
-        ax1.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 0.3, 
-                 label, ha='center', va='bottom', fontsize=8)
+            return 'dodgerblue'
+            
+    # Chart 1: GFLOPs
+    df_flops = df.sort_values(by='GFLOPs', ascending=True).reset_index(drop=True)
+    colors1 = [get_color(name) for name in df_flops['Model']]
+    bars1 = ax1.barh(df_flops['Model'], df_flops['GFLOPs'], color=colors1, edgecolor='black')
+    ax1.set_xlabel('GFLOPs (lower is better)', fontsize=14)
+    ax1.set_title('Computational Cost (GFLOPs)', fontsize=16, fontweight='bold')
+    ax1.grid(True, axis='x', linestyle='--', alpha=0.7)
     
-    # Plot 2: Parameters (sorted by Params)
-    colors2 = plt.cm.viridis(np.linspace(0.2, 0.8, n))
-    ax2 = axes[1]
-    bars2 = ax2.bar(x, df_params['Params_M'], color=colors2, edgecolor='black', width=0.6)
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(df_params['Model'], rotation=45, ha='right')
-    ax2.set_ylabel('Parameters (Millions)', fontsize=11)
-    ax2.set_title('Model Size', fontsize=12, fontweight='bold')
-    ax2.grid(axis='y', alpha=0.3)
+    # Add values at the end of bars
+    for bar in bars1:
+        width = bar.get_width()
+        ax1.text(width + (df_flops['GFLOPs'].max() * 0.01), bar.get_y() + bar.get_height()/2, 
+                 f'{width:.3f}', ha='left', va='center', fontsize=12)
+
+    # Chart 2: Parameters
+    df_params = df.sort_values(by='Params_M', ascending=True).reset_index(drop=True)
+    colors2 = [get_color(name) for name in df_params['Model']]
+    bars2 = ax2.barh(df_params['Model'], df_params['Params_M'], color=colors2, edgecolor='black')
+    ax2.set_xlabel('Parameters (Millions, lower is better)', fontsize=14)
+    ax2.set_title('Parameter Count (Millions)', fontsize=16, fontweight='bold')
+    ax2.grid(True, axis='x', linestyle='--', alpha=0.7)
     
-    for i, (bar, val) in enumerate(zip(bars2, df_params['Params_M'])):
-        pct = ((val - baseline_params) / baseline_params) * 100 if baseline_params > 0 else 0
-        if df_params['Model'].iloc[i] == 'Hybrid':
-            label = f"{val:.2f}M\n(baseline)"
-        else:
-            label = f"{val:.2f}M\n({pct:+.0f}%)"
-        ax2.text(bar.get_x() + bar.get_width()/2, bar.get_height() + 1, 
-                 label, ha='center', va='bottom', fontsize=8)
+    # Add values at the end of bars
+    for bar in bars2:
+        width = bar.get_width()
+        ax2.text(width + (df_params['Params_M'].max() * 0.01), bar.get_y() + bar.get_height()/2, 
+                 f'{width:.3f}M', ha='left', va='center', fontsize=12)
+
+    # Create a custom legend
+    from matplotlib.patches import Patch
+    legend_elements = [
+        Patch(facecolor='limegreen', edgecolor='black', label='Our Hybrid Models'),
+        Patch(facecolor='orange', edgecolor='black', label='Mobile Baselines'),
+        Patch(facecolor='dodgerblue', edgecolor='black', label='Standard Baselines')
+    ]
+    fig.legend(handles=legend_elements, loc='upper center', bbox_to_anchor=(0.5, 1.05), ncol=3, fontsize=14)
     
     plt.tight_layout()
     plt.savefig(os.path.join(VISUALIZATIONS_DIR, "efficiency_comparison.png"), dpi=150, bbox_inches='tight')
     print(f"Efficiency chart saved to {VISUALIZATIONS_DIR}/efficiency_comparison.png")
     plt.close()
     return df
+
+def benchmark_all_models(device='cuda', num_runs=100, batch_size=1):
+    """
+    Benchmark all models for inference time and memory footprint.
+    Includes GPU warmup for consistent measurements and CPU benchmarks for edge deployment.
+    Returns a DataFrame with results for each model.
+    """
+    import time
+    import tempfile
+    from src.models.hybrid import HybridTumorClassifier, TinyHybrid
+    from src.models.ablation import get_ablation_model
+    from src.models.baselines import get_baselines
+    
+    print("\n" + "="*70)
+    print("BENCHMARKING ALL MODELS: Inference Time & Memory Footprint")
+    print("="*70)
+    
+    # =========================================================================
+    # GPU WARMUP - Run a dummy model first to initialize CUDA properly
+    # This ensures consistent memory measurements for all subsequent models
+    # =========================================================================
+    if device == 'cuda' and torch.cuda.is_available():
+        print("\n[Warmup] Initializing CUDA context...")
+        warmup_model = TinyHybrid(num_classes=4).to(device)
+        warmup_input = torch.randn(1, 1, 224, 224).to(device)
+        for _ in range(20):
+            with torch.no_grad():
+                _ = warmup_model(warmup_input)
+        torch.cuda.synchronize()
+        del warmup_model, warmup_input
+        torch.cuda.empty_cache()
+        # Reset stats AFTER warmup
+        torch.cuda.reset_peak_memory_stats(device)
+        print("[Warmup] CUDA context initialized.\n")
+    
+    results = []
+    
+    # Define all models to benchmark (matching Table 5.1 in paper)
+    models_config = {}
+    
+    # Custom models (1 channel)
+    models_config['TinyHybrid'] = (lambda: TinyHybrid(num_classes=4), 1)
+    models_config['Tiny: No All Attn'] = (lambda: get_ablation_model('Tiny: No All Attn', num_classes=4), 1)
+    models_config['Hybrid'] = (lambda: HybridTumorClassifier(num_classes=4), 1)
+    models_config['Hybrid: Optimized'] = (lambda: get_ablation_model('Hybrid: Optimized', num_classes=4), 1)
+    
+    # Add baselines dynamically (3 channels) - use actual names from get_baselines()
+    baselines = get_baselines(num_classes=4)
+    for baseline_name in baselines.keys():
+        # Create lambda with proper closure to avoid late binding issues
+        models_config[baseline_name] = (lambda n=baseline_name: get_baselines(num_classes=4)[n], 3)
+    
+    for name, (model_fn, in_channels) in models_config.items():
+        print(f"\nBenchmarking {name}...")
+        
+        try:
+            # Create model on GPU first
+            model = model_fn().to(device)
+            model.eval()
+            
+            # 1. Model file size (save to temp file and measure)
+            with tempfile.NamedTemporaryFile(suffix='.pth', delete=True) as f:
+                torch.save(model.state_dict(), f.name)
+                file_size_mb = os.path.getsize(f.name) / (1024 * 1024)
+            
+            # 2. GPU memory footprint (with fresh reset)
+            torch.cuda.reset_peak_memory_stats(device)
+            torch.cuda.empty_cache()
+            
+            dummy_input = torch.randn(batch_size, in_channels, 224, 224).to(device)
+            
+            # Forward pass to allocate memory
+            with torch.no_grad():
+                _ = model(dummy_input)
+            torch.cuda.synchronize()
+            
+            gpu_memory_mb = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
+            
+            # 3. GPU Inference time (warmup + measurement)
+            for _ in range(10):
+                with torch.no_grad():
+                    _ = model(dummy_input)
+            torch.cuda.synchronize()
+            
+            gpu_times = []
+            for _ in range(num_runs):
+                torch.cuda.synchronize()
+                start = time.perf_counter()
+                with torch.no_grad():
+                    _ = model(dummy_input)
+                torch.cuda.synchronize()
+                end = time.perf_counter()
+                gpu_times.append((end - start) * 1000)
+            
+            avg_gpu_time = np.mean(gpu_times)
+            
+            # 4. CPU Inference time (for edge deployment)
+            model_cpu = model.cpu()
+            dummy_input_cpu = torch.randn(batch_size, in_channels, 224, 224)
+            
+            # CPU warmup
+            for _ in range(5):
+                with torch.no_grad():
+                    _ = model_cpu(dummy_input_cpu)
+            
+            cpu_times = []
+            cpu_runs = min(num_runs, 20)  # Fewer runs for CPU (slower)
+            for _ in range(cpu_runs):
+                start = time.perf_counter()
+                with torch.no_grad():
+                    _ = model_cpu(dummy_input_cpu)
+                end = time.perf_counter()
+                cpu_times.append((end - start) * 1000)
+            
+            avg_cpu_time = np.mean(cpu_times)
+            
+            # 5. Get MACs and params
+            model_gpu = model_fn().to(device)
+            macs, params = analyze_model_complexity(model_gpu, input_res=(in_channels, 224, 224), device=device)
+            gflops = macs / 1e9 if macs else None
+            params_m = params / 1e6 if params else None
+            del model_gpu
+            
+            results.append({
+                'Model': name,
+                'Params (M)': round(params_m, 3) if params_m else None,
+                'GFLOPs': round(gflops, 3) if gflops else None,
+                'GPU Inf (ms)': round(avg_gpu_time, 2),
+                'CPU Inf (ms)': round(avg_cpu_time, 1),
+                'GPU Mem (MB)': round(gpu_memory_mb, 1),
+                'File Size (MB)': round(file_size_mb, 2),
+            })
+            
+            print(f"  ✓ GPU: {avg_gpu_time:.2f}ms | CPU: {avg_cpu_time:.1f}ms | Mem: {gpu_memory_mb:.1f}MB | File: {file_size_mb:.2f}MB")
+            
+            # Cleanup
+            del model, model_cpu
+            torch.cuda.empty_cache()
+            
+        except Exception as e:
+            print(f"  ✗ Failed: {e}")
+            results.append({
+                'Model': name,
+                'Params (M)': None,
+                'GFLOPs': None,
+                'GPU Inf (ms)': None,
+                'CPU Inf (ms)': None,
+                'GPU Mem (MB)': None,
+                'File Size (MB)': None,
+            })
+    
+    # Create DataFrame and save
+    df = pd.DataFrame(results)
+    
+    # Sort by GPU inference time
+    df = df.sort_values('GPU Inf (ms)', ascending=True, na_position='last')
+    
+    # Save to CSV
+    output_path = os.path.join(STATS_DIR, "benchmark_results.csv")
+    df.to_csv(output_path, index=False)
+    
+    # Print formatted table
+    print("\n" + "="*80)
+    print("BENCHMARK RESULTS (sorted by GPU inference time)")
+    print("="*80)
+    print(df.to_string(index=False))
+    print(f"\nResults saved to: {output_path}")
+    
+    # Print edge deployment summary
+    print("\n" + "-"*40)
+    print("EDGE DEPLOYMENT SUMMARY (CPU inference)")
+    print("-"*40)
+    df_sorted_cpu = df.sort_values('CPU Inf (ms)', ascending=True, na_position='last')
+    print(df_sorted_cpu[['Model', 'Params (M)', 'CPU Inf (ms)', 'File Size (MB)']].to_string(index=False))
+    
+    return df
+
 
 def analyze_probability_distribution(model, test_loader, device, class_names):
     """Analyze the probability distribution of predictions."""

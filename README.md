@@ -1,8 +1,12 @@
 # TinyHybrid: Efficient CNN-Transformer Hybrid Architecture for Brain Tumor Classification
 
+Code for the paper [TinyHybrid: Ultra-Efficient CNN-Transformer Architecture for Edge-Deployable Brain Tumor Classification](https://ceur-ws.org/Vol-4275/paper10.pdf) (CEUR-WS Vol-4275, SuRE 2026 @ IJCAI-ECAI).
+
+> **Note on operation counts:** the paper reports 0.047 GFLOPs for TinyHybrid. The code here recounts it as 0.055 GFLOPs, because the earlier counting tool did not include the attention layers. The tables below use the recount.
+
 ## Abstract
 
-This work presents TinyHybrid, an ultra-efficient hybrid CNN-Transformer architecture designed for brain tumor classification from MRI images. While state-of-the-art models such as Swin Transformer achieve high accuracy, they require substantial computational resources (86.7M parameters, 15.2 GFLOPs), limiting their applicability in resource-constrained clinical settings. Our proposed TinyHybrid achieves competitive classification performance (94.58% accuracy, 0.992 AUC) while requiring only **39K parameters** and **0.047 GFLOPs**—representing a **2,200x reduction in parameters** and **323x reduction in computational cost** compared to Swin Transformer. Additionally, we present a full-scale Hybrid model that achieves 97.10% accuracy with 1.07M parameters and 0.88 GFLOPs, offering an excellent trade-off between performance and efficiency. Comprehensive ablation studies validate the contribution of each architectural component, including channel attention, spatial attention, transformer encoder, and attention pooling mechanisms.
+This work presents TinyHybrid, an ultra-efficient hybrid CNN-Transformer architecture designed for brain tumor classification from MRI images. While state-of-the-art models such as Swin Transformer achieve high accuracy, they require substantial computational resources (86.7M parameters, 15.2 GFLOPs), limiting their applicability in resource-constrained clinical settings. Our proposed TinyHybrid achieves competitive classification performance (94.58% accuracy, 0.992 AUC) while requiring only **89K parameters** and **0.055 GFLOPs** (multiply-accumulate operations)—representing a **975x reduction in parameters** and **281x reduction in computational cost** compared to Swin Transformer. Additionally, we present a full-scale Hybrid model that achieves 97.10% accuracy with 2.25M parameters and 2.95 GFLOPs. It is small in parameters and weight size, but needs more operations than mobile baselines such as MobileViT (1.52 GFLOPs). Comprehensive ablation studies validate the contribution of each architectural component, including channel attention, spatial attention, transformer encoder, and attention pooling mechanisms.
 
 ---
 
@@ -33,8 +37,8 @@ Brain tumor classification from MRI scans is a critical task in medical diagnost
 
 This work addresses this gap by proposing efficient hybrid CNN-Transformer architectures that achieve competitive accuracy while dramatically reducing computational requirements. Our key contributions include:
 
-1. **TinyHybrid**: An ultra-efficient model with only 39K parameters achieving 94.58% accuracy
-2. **Hybrid**: A balanced model with 1.07M parameters achieving 97.10% accuracy
+1. **TinyHybrid**: An ultra-efficient model with only 89K parameters achieving 94.58% accuracy
+2. **Hybrid**: A balanced model with 2.25M parameters achieving 97.10% accuracy
 3. **Comprehensive ablation studies** validating the contribution of each architectural component
 4. **Multi-level interpretability analysis** including attention maps, GradCAM, and SHAP visualizations
 
@@ -103,8 +107,8 @@ The full Hybrid model is designed for scenarios where computational resources ar
 | Attention Heads | 4 |
 | MLP Dimension | 512 |
 | Dropout | 0.2 |
-| **Total Parameters** | **1.07M** |
-| **GFLOPs** | **0.88** |
+| **Total Parameters** | **2.25M** |
+| **GFLOPs** | **2.95** |
 
 #### CNN Tokenizer
 
@@ -153,7 +157,7 @@ The transformer encoder consists of standard encoder layers with:
 
 TinyHybrid is our ultra-efficient variant designed for resource-constrained environments.
 
-![TinyHybrid Architecture](figures/tinyhybrid_architecture.png)
+![TinyHybrid Architecture](figures/TinyHybrid_architecture.png)
 
 #### Architecture Specifications
 
@@ -167,8 +171,8 @@ TinyHybrid is our ultra-efficient variant designed for resource-constrained envi
 | Attention Heads | 2 |
 | MLP Dimension | 128 |
 | Dropout | 0.2 |
-| **Total Parameters** | **39K** |
-| **GFLOPs** | **0.047** |
+| **Total Parameters** | **89K** |
+| **GFLOPs** | **0.055** |
 
 Key efficiency optimizations:
 - Reduced hidden dimension (64 vs 256)
@@ -219,31 +223,33 @@ We compare our proposed models against state-of-the-art architectures including 
 
 #### Test Set Results
 
+GFLOPs here and below mean 10⁹ multiply-accumulate operations, counted with PyTorch's `FlopCounterMode` (convolutions, linear layers and attention matrix products).
+
 | Model | Test Accuracy | Test AUC | Parameters (M) | GFLOPs |
 |-------|--------------|----------|----------------|--------|
-| **Hybrid** | **97.10%** | **0.993** | **1.07** | **0.88** |
-| **Hybrid: Optimized** | **97.48%** | **0.996** | **1.07** | **0.88** |
-| **TinyHybrid** | **94.58%** | **0.992** | **0.039** | **0.047** |
-| **Tiny: No All Attn** | **96.49%** | **0.995** | **0.039** | **0.047** |
-| MobileViT | 98.70% | 0.998 | 4.93 | 1.42 |
-| MobileNetV3 | 97.25% | 0.998 | 4.18 | 0.22 |
-| Swin Transformer | 99.31% | 0.999 | 86.68 | 15.17 |
-| ViT | 98.47% | 0.999 | 85.61 | 16.85 |
-| ResNet-50 | 98.40% | 0.999 | 23.52 | 4.13 |
-| DenseNet-121 | 96.03% | 0.997 | 6.96 | 2.90 |
-| EfficientNetV2-S | 98.47% | 0.998 | 19.91 | 2.71 |
-| ConvNeXt | 97.71% | 0.999 | 87.51 | 15.35 |
-| RegNetY-032 | 93.67% | 0.994 | 17.86 | 3.18 |
+| **Hybrid** | **97.10%** | **0.993** | **2.25** | **2.95** |
+| **Hybrid: Optimized** | **97.48%** | **0.996** | **2.25** | **2.95** |
+| **TinyHybrid** | **94.58%** | **0.992** | **0.089** | **0.055** |
+| **Tiny: No All Attn** | **96.49%** | **0.995** | **0.089** | **0.055** |
+| MobileViT | 98.70% | 0.998 | 4.94 | 1.52 |
+| MobileNetV3 | 97.25% | 0.998 | 4.21 | 0.22 |
+| Swin Transformer | 99.31% | 0.999 | 86.75 | 15.43 |
+| ViT | 98.47% | 0.999 | 85.80 | 17.56 |
+| ResNet-50 | 98.40% | 0.999 | 23.52 | 4.09 |
+| DenseNet-121 | 96.03% | 0.997 | 6.96 | 2.83 |
+| EfficientNetV2-S | 98.47% | 0.998 | 20.18 | 2.85 |
+| ConvNeXt | 97.71% | 0.999 | 87.57 | 15.35 |
+| RegNetY-032 | 93.67% | 0.994 | 17.93 | 3.17 |
 
 #### Key Observations
 
-1. **Tiny: No All Attn vs MobileNetV3**: Our best TinyHybrid variant (96.49%) nearly matches MobileNetV3 (97.25%) while using **107× fewer parameters** (39K vs 4.18M) and **4.7× fewer FLOPs** (0.047 vs 0.22). This makes it the preferred choice for edge deployment.
+1. **Tiny: No All Attn vs MobileNetV3**: Our best TinyHybrid variant (96.49%) nearly matches MobileNetV3 (97.25%) while using **47× fewer parameters** (89K vs 4.21M) and **3.9× fewer operations** (0.055 vs 0.22 GFLOPs). This makes it the preferred choice for edge deployment.
 
-2. **Tiny: No All Attn vs MobileViT**: Against MobileViT (98.70%), our best TinyHybrid trades 2.21% accuracy for **126× fewer parameters** and **30× fewer FLOPs**, offering an extreme efficiency trade-off.
+2. **Tiny: No All Attn vs MobileViT**: Against MobileViT (98.70%), our best TinyHybrid trades 2.21% accuracy for **56× fewer parameters** and **28× fewer operations**, offering an extreme efficiency trade-off.
 
-3. **Hybrid vs MobileViT**: Hybrid (97.10%) nearly matches MobileViT (98.70%) while using **4.6× fewer parameters** (1.07M vs 4.93M) and **1.6× fewer FLOPs** (0.88 vs 1.42).
+3. **Hybrid vs MobileViT**: Hybrid (97.10%) nearly matches MobileViT (98.70%) while using **2.2× fewer parameters** (2.25M vs 4.94M). It needs **1.9× more operations**, however (2.95 vs 1.52 GFLOPs).
 
-4. **Hybrid: Optimized** achieves 97.48% accuracy—within 1.22% of MobileViT—making it the best choice when slight accuracy trade-off for efficiency is acceptable.
+4. **Hybrid: Optimized** achieves 97.48% accuracy—within 1.22% of MobileViT—making it an option when a small weight file matters more than the operation count.
 
 ### Confusion Matrices
 
@@ -261,16 +267,16 @@ We compare our proposed models against state-of-the-art architectures including 
 
 | Model | Parameters | vs TinyHybrid | GFLOPs | vs TinyHybrid |
 |-------|------------|--------------|--------|---------------|
-| TinyHybrid | 39K | 1.0× | 0.047 | 1.0× |
-| Hybrid | 1.07M | 27× | 0.88 | 19× |
-| MobileNetV3 | 4.18M | 107× | 0.22 | 4.6× |
-| MobileViT | 4.93M | 126× | 1.42 | 30× |
-| DenseNet-121 | 6.96M | 178× | 2.90 | 62× |
-| ResNet-50 | 23.52M | 603× | 4.13 | 88× |
-| ViT | 85.61M | 2,195× | 16.85 | 358× |
-| Swin Transformer | 86.68M | 2,222× | 15.17 | 323× |
+| TinyHybrid | 89K | 1.0× | 0.055 | 1.0× |
+| Hybrid | 2.25M | 25× | 2.95 | 54× |
+| MobileNetV3 | 4.21M | 47× | 0.22 | 3.9× |
+| MobileViT | 4.94M | 56× | 1.52 | 28× |
+| DenseNet-121 | 6.96M | 78× | 2.83 | 52× |
+| ResNet-50 | 23.52M | 264× | 4.09 | 74× |
+| ViT | 85.80M | 965× | 17.56 | 320× |
+| Swin Transformer | 86.75M | 975× | 15.43 | 281× |
 
-TinyHybrid demonstrates exceptional efficiency, requiring orders of magnitude fewer computational resources while maintaining competitive accuracy.
+TinyHybrid needs far fewer resources than the large baselines. The full Hybrid is compact in parameters only: its operation count is comparable to DenseNet-121 and EfficientNetV2.
 
 ### Ablation Studies
 
@@ -280,33 +286,33 @@ Comprehensive ablation studies were conducted to validate the contribution of ea
 
 | Ablation | Test Accuracy | Delta | GFLOPs |
 |----------|--------------|-------|--------|
-| **Full Hybrid** | **97.10%** | — | 0.88 |
-| No Channel Attention | 95.12% | -1.98% | 0.88 |
-| No Spatial Attention | 95.58% | -1.52% | 0.88 |
-| No Transformer | 86.27% | -10.83% | 0.31 |
-| No Attention Pooling | 96.80% | -0.30% | 0.88 |
-| No Dropout | 96.64% | -0.46% | 0.88 |
-| No All Attention | 97.10% | 0.00% | 0.88 |
-| Reduced CNN Layers (2) | 96.57% | -0.53% | 0.72 |
-| Simple DSC (no residual) | 97.33% | +0.23% | 0.76 |
-| Inverted Residual | 95.19% | -1.91% | 0.92 |
-| **Optimized** | **97.48%** | **+0.38%** | **0.88** |
+| **Full Hybrid** | **97.10%** | — | 2.95 |
+| No Channel Attention | 95.12% | -1.98% | 2.95 |
+| No Spatial Attention | 95.58% | -1.52% | 2.95 |
+| No Transformer | 86.27% | -10.83% | 0.041 |
+| No Attention Pooling | 96.80% | -0.30% | 2.95 |
+| No Dropout | 96.64% | -0.46% | 2.95 |
+| No All Attention | 97.10% | 0.00% | 2.95 |
+| Reduced CNN Layers (2) | 96.57% | -0.53% | 2.94 |
+| Simple DSC (no residual) | 97.33% | +0.23% | 2.93 |
+| Inverted Residual | 95.19% | -1.91% | 2.95 |
+| **Optimized** | **97.48%** | **+0.38%** | **2.95** |
 
 #### TinyHybrid Ablation Results
 
 | Ablation | Test Accuracy | Delta | GFLOPs |
 |----------|--------------|-------|--------|
-| **Full TinyHybrid** | **94.58%** | — | 0.047 |
-| No Channel Attention | 95.88% | +1.30% | 0.047 |
-| No Spatial Attention | 93.59% | -0.99% | 0.047 |
-| No Transformer | 83.30% | -11.28% | 0.006 |
-| No Attention Pooling | 94.13% | -0.45% | 0.047 |
-| No Dropout | 93.90% | -0.68% | 0.047 |
-| No All Attention | 96.49% | +1.91% | 0.047 |
-| Reduced CNN Layers (2) | 93.90% | -0.68% | 0.039 |
-| Simple DSC (no residual) | 92.37% | -2.21% | 0.040 |
-| Inverted Residual | 96.03% | +1.45% | 0.051 |
-| Optimized | 95.65% | +1.07% | 0.047 |
+| **Full TinyHybrid** | **94.58%** | — | 0.055 |
+| No Channel Attention | 95.88% | +1.30% | 0.055 |
+| No Spatial Attention | 93.59% | -0.99% | 0.055 |
+| No Transformer | 83.30% | -11.28% | 0.032 |
+| No Attention Pooling | 94.13% | -0.45% | 0.055 |
+| No Dropout | 93.90% | -0.68% | 0.055 |
+| No All Attention | 96.49% | +1.91% | 0.055 |
+| Reduced CNN Layers (2) | 93.90% | -0.68% | 0.050 |
+| Simple DSC (no residual) | 92.37% | -2.21% | 0.038 |
+| Inverted Residual | 96.03% | +1.45% | 0.061 |
+| Optimized | 95.65% | +1.07% | 0.055 |
 
 #### Key Ablation Findings
 
@@ -322,35 +328,31 @@ Comprehensive ablation studies were conducted to validate the contribution of ea
 
 ### Cross-Dataset Generalization
 
-To evaluate generalization capability, we tested all models on the Sartaj Brain Tumor Classification dataset—an external dataset not used during training.
+To evaluate generalization, the paper tests the models on the [Bangladesh Brain Cancer MRI Dataset](https://www.kaggle.com/datasets/orvile/brain-cancer-mri-dataset), which is not used in training. It has 6,056 images in three tumor classes (Glioma 2,004, Meningioma 2,004, Pituitary 2,048) and no "No Tumor" class, so the evaluation compares only the three tumor outputs. Run it with `python main.py --mode cross_eval`.
 
-#### Cross-Dataset Results (Sartaj Dataset)
+#### Cross-Dataset Results (as reported in the paper)
 
-| Model | Accuracy | AUC | vs Training Data |
-|-------|----------|-----|------------------|
-| **Hybrid** | **67.51%** | **0.826** | -29.59% |
-| **Hybrid: Optimized** | **68.02%** | **0.852** | -29.46% |
-| **TinyHybrid** | **66.75%** | **0.860** | -27.83% |
-| **Tiny: No All Attn** | **62.44%** | **0.839** | -34.05% |
-| MobileViT | 70.05% | 0.857 | -28.65% |
-| MobileNetV3 | 71.07% | 0.902 | -26.18% |
-| ResNet-50 | 72.34% | 0.918 | -26.06% |
-| EfficientNetV2-S | 72.59% | 0.927 | -25.88% |
-| ConvNeXt | 75.38% | 0.934 | -22.33% |
-| Swin Transformer | 75.63% | 0.908 | -23.68% |
-| DenseNet-121 | 69.80% | 0.909 | -26.23% |
-| ViT | 70.56% | 0.885 | -27.91% |
-| RegNetY-032 | 65.74% | 0.914 | -27.93% |
+| Model | Accuracy | AUC | vs Test Set |
+|-------|----------|-----|-------------|
+| Swin Transformer | 98.1% | 0.999 | -1.2% |
+| MobileViT | 96.6% | 0.997 | -2.1% |
+| ResNet-50 | 94.9% | 0.992 | -3.5% |
+| ViT | 93.7% | 0.989 | -4.8% |
+| ConvNeXt | 90.4% | 0.988 | -8.7% |
+| RegNetY-032 | 89.7% | 0.983 | -8.9% |
+| DenseNet-121 | 89.6% | 0.985 | -8.5% |
+| EfficientNetV2-S | 86.9% | 0.981 | -11.6% |
+| **Tiny: No All Attn** | **86.0%** | **0.964** | -10.5% |
+| **Hybrid: Optimized** | **82.2%** | **0.949** | -15.3% |
+| MobileNetV3 | 81.6% | 0.952 | -15.7% |
+| **Hybrid** | **81.3%** | **0.942** | -15.8% |
+| **TinyHybrid** | **80.1%** | **0.956** | -14.5% |
 
 #### Cross-Dataset Observations
 
-1. **All models show significant accuracy drop** (22-30%) on the external dataset, indicating domain shift between datasets.
-
-2. **TinyHybrid maintains competitive position**: Despite using 100× fewer parameters than MobileViT, TinyHybrid's accuracy drop (-27.83%) is comparable to MobileViT's drop (-28.65%).
-
-3. **Pretrained models generalize better**: Models with ImageNet pretraining (ConvNeXt, Swin) show smaller accuracy drops, likely due to more robust learned features.
-
-4. **Hybrid models demonstrate consistent behavior**: Both Hybrid and TinyHybrid show similar generalization patterns, suggesting the architecture's behavior is scale-invariant.
+1. **Pretrained baselines generalize better**: Swin, MobileViT and ResNet-50 keep 94-98% accuracy.
+2. **Our models, trained from scratch, drop more** (10-16 points).
+3. **Tiny: No All Attn (86.0%) is above MobileNetV3 (81.6%)** while using 47x fewer parameters.
 
 ---
 
@@ -358,16 +360,13 @@ To evaluate generalization capability, we tested all models on the Sartaj Brain 
 
 Understanding model decision-making is crucial for clinical applications. We provide multiple interpretability visualizations.
 
-### Hybrid Attention Analysis
+### TinyHybrid Attention Analysis
 
-The hybrid attention visualization combines CNN feature activations with transformer attention patterns, providing insight into how the model processes MRI images.
+The figure shows GradCAM, SmoothGrad and transformer attention for one image of each class.
 
-![Hybrid Attention Analysis](figures/hybrid_attention_hybrid.png)
+![TinyHybrid Attention Analysis](figures/hybrid_attention_tinyhybrid.png)
 
-The visualization reveals that:
-- **CNN features** capture low-level structural patterns and edges
-- **Transformer attention** focuses on diagnostically relevant regions
-- **Combined attention** highlights tumor regions across different classes
+The highlighted regions include the tumor in some images, but also the skull, eye sockets and background. These maps show where the model responds; they do not establish that it relies on clinically relevant features.
 
 ### Additional Interpretability Methods
 
@@ -392,12 +391,16 @@ For interpretability visualizations:
 pip install captum shap
 ```
 
+### Data
+
+Download the [Brain Tumor MRI Dataset](https://www.kaggle.com/datasets/masoudnickparvar/brain-tumor-mri-dataset) and unpack it into `brain-tumor-mri-dataset/` in the repository root.
+
 ### Quick Start
 
 ```bash
 # Clone the repository
-git clone https://github.com/Shengan01/TumorClassifier.git
-cd TumorClassifier
+git clone https://github.com/Shengan01/BrainTumorClassification.git
+cd BrainTumorClassification
 
 # Run full pipeline (training + evaluation + visualization)
 python main.py --mode pipeline --batch_size 32
@@ -431,6 +434,7 @@ python main.py --mode analyze
 | `compare` | Statistical comparison of CV results |
 | `eda` | Exploratory data analysis |
 | `cross_eval` | Cross-dataset evaluation |
+| `benchmark` | Inference time and memory for all models |
 
 ---
 
@@ -483,13 +487,19 @@ All experiments use a fixed random seed (42) for full reproducibility. Training 
 
 ## Limitations and Future Work
 
-1. **Domain shift**: Cross-dataset evaluation shows reduced performance on external datasets (67-75% accuracy on Sartaj dataset), indicating potential domain shift issues that warrant investigation.
+1. **Domain shift**: on the external Bangladesh dataset our models reach 80-86% accuracy, below the pretrained baselines.
 
 2. **Class imbalance handling**: While the dataset is relatively balanced, weighted sampling or class-balanced loss could further improve per-class performance.
 
 3. **Model compression**: Quantization and pruning could further reduce TinyHybrid's already minimal footprint for edge deployment.
 
 4. **Multi-task learning**: Extending to tumor segmentation or grading as auxiliary tasks.
+
+---
+
+## Citation
+
+Krystian Krukowski, Pawel Powroznik, Maria Skublewska-Paszkowska. "TinyHybrid: Ultra-Efficient CNN-Transformer Architecture for Edge-Deployable Brain Tumor Classification." SuRE Workshop at IJCAI-ECAI 2026, CEUR-WS Vol-4275. [PDF](https://ceur-ws.org/Vol-4275/paper10.pdf)
 
 ---
 
