@@ -6,10 +6,9 @@ import torch
 import torch.nn.functional as F
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap
 from scipy.ndimage import gaussian_filter
 import os
-from src.config import VISUALIZATIONS_DIR, CLASS_NAMES, IMG_SIZE, CNN_VIZ_PERCENTILE, GRAD_VIZ_PERCENTILE
+from src.config import VISUALIZATIONS_DIR, IMG_SIZE, CNN_VIZ_PERCENTILE, GRAD_VIZ_PERCENTILE
 
 # Check if Captum is available
 try:
@@ -102,57 +101,6 @@ def _prepare_image(img_tensor):
 # HYBRID-AWARE EXPLAINABILITY (CNN + Transformer fusion)
 # ==============================================================================
 
-def _get_cnn_feature_map(model, input_tensor, device, before_attention=False):
-    """
-    Extract CNN feature map from the tokenizer's last conv layer.
-    
-    Args:
-        before_attention: If True, extract features BEFORE attention mechanisms
-                         This produces cleaner GradCAMs as attention diffuses gradients
-    """
-    model.eval()
-    feature_map = None
-    
-    def hook_fn(module, input, output):
-        nonlocal feature_map
-        feature_map = output.detach()
-    
-    # Register hook on the appropriate layer
-    if hasattr(model, 'tokenizer'):
-        tokenizer = model.tokenizer
-        
-        if before_attention:
-            # Hook BEFORE attention - get raw CNN features
-            # This is layer3's output before attention is applied
-            # We need to hook the layer itself, not after attention
-            if hasattr(tokenizer, 'layer3'):
-                hook = tokenizer.layer3.register_forward_hook(hook_fn)
-            elif hasattr(tokenizer, 'layer2'):
-                hook = tokenizer.layer2.register_forward_hook(hook_fn)
-            else:
-                return None
-        else:
-            # Hook the last CNN layer (standard behavior)
-            if hasattr(tokenizer, 'layer4'):
-                hook = tokenizer.layer4.register_forward_hook(hook_fn)
-            elif hasattr(tokenizer, 'layer3'):
-                hook = tokenizer.layer3.register_forward_hook(hook_fn)
-            elif hasattr(tokenizer, 'layer2'):
-                hook = tokenizer.layer2.register_forward_hook(hook_fn)
-            else:
-                return None
-    else:
-        return None
-    
-    try:
-        with torch.no_grad():
-            _ = model(input_tensor)
-    finally:
-        hook.remove()
-    
-    return feature_map
-
-
 def _get_cnn_feature_before_attention(model, input_tensor, device):
     """
     Extract CNN features BEFORE attention mechanisms are applied.
@@ -181,7 +129,7 @@ def _get_cnn_feature_before_attention(model, input_tensor, device):
             x = tokenizer.layer2(x)
             x = F.max_pool2d(x, 2)
         
-        if hasattr(tokenizer, 'layer3'):
+        if getattr(tokenizer, 'layer3', None) is not None:  # None in the 2-stage ablation
             x = tokenizer.layer3(x)
             x = F.max_pool2d(x, 2)
         
@@ -411,7 +359,7 @@ def hybrid_attention_map(model, test_loader, device, class_names, model_name="Mo
             
             axes[1, i].imshow(img_np)
             axes[1, i].imshow(cnn_map_resized, cmap='jet', alpha=0.6)
-            axes[1, i].set_title(f"GradCAM")
+            axes[1, i].set_title("GradCAM")
             axes[1, i].axis('off')
         else:
             axes[1, i].imshow(img_np)
@@ -571,7 +519,7 @@ def visualize_ablation_comparison(test_loader, device, class_names, experiments_
                     class_names, device, safe_name
                 )
                 print(f"  Generated: {name}")
-            except RuntimeError as e:
+            except RuntimeError:
                 print(f"  Skipping {name}: incompatible weights")
             finally:
                 if 'model' in dir():
@@ -641,7 +589,7 @@ def _generate_single_ablation_image(model, model_name, sample_images, sample_lab
             
             axes[1, i].imshow(img_np)
             axes[1, i].imshow(cnn_map_resized, cmap='jet', alpha=0.6)
-            axes[1, i].set_title(f"GradCAM")
+            axes[1, i].set_title("GradCAM")
             axes[1, i].axis('off')
         else:
             axes[1, i].imshow(img_np)
@@ -1029,14 +977,3 @@ def integrated_gradients_captum(model, test_loader, device, class_names, model_n
         print(f"Integrated Gradients error for {model_name}: {e}")
         import traceback
         traceback.print_exc()
-
-
-# Legacy compatibility
-def improved_gradcam_visualization(model, test_loader, device, class_names, num_samples=8):
-    """Legacy GradCAM fallback."""
-    integrated_gradients_captum(model, test_loader, device, class_names, model_name="Hybrid")
-
-# Aliases
-gradcam_for_cnn = gradcam_captum
-attention_visualization_vit = integrated_gradients_captum
-integrated_gradients_visualization = integrated_gradients_captum

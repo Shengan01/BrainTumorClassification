@@ -1,16 +1,8 @@
-import torch
 from torchvision import transforms
 
 # ImageNet normalization for pre-trained models
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
-
-class AddGaussianNoise(object):
-    def __init__(self, mean=0., std=0.05):
-        self.mean = mean
-        self.std = std
-    def __call__(self, tensor):
-        return tensor + torch.randn(tensor.size()) * self.std + self.mean
 
 def get_transforms(img_size=224, channels=1):
     """

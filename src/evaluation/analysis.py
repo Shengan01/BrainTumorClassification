@@ -69,11 +69,6 @@ def compare_efficiency(models_dict, device='cuda'):
     df_params = df.sort_values(by='Params_M', ascending=True).reset_index(drop=True)
     df.to_csv(os.path.join(STATS_DIR, "efficiency_comparison.csv"), index=False)
     
-    # Get Hybrid as baseline
-    hybrid_row = df[df['Model'] == 'Hybrid']
-    baseline_flops = hybrid_row['GFLOPs'].values[0] if not hybrid_row.empty else df['GFLOPs'].min()
-    baseline_params = hybrid_row['Params_M'].values[0] if not hybrid_row.empty else df['Params_M'].min()
-    
     # Create two horizontal bar charts (one below the other)
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 12))
     plt.rcParams.update({'font.size': 14})
@@ -330,7 +325,7 @@ def analyze_probability_distribution(model, test_loader, device, class_names):
     max_probs = all_probs.max(axis=1)
     correct_mask = all_preds == all_labels
     
-    fig = plt.figure(figsize=(16, 8))
+    plt.figure(figsize=(16, 8))
     
     # 1. Confidence Distribution
     ax1 = plt.subplot(2, 3, 1)

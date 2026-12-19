@@ -5,34 +5,6 @@ import numpy as np
 import os
 from src.config import VISUALIZATIONS_DIR
 
-def plot_metrics_per_model(models_stats, save_dir=None):
-    """
-    Plot training curves (loss, accuracy, etc.) for multiple models.
-    models_stats: {'ModelName': {'train_acc': [...], 'val_acc': [...], ...}}
-    """
-    if save_dir is None:
-        save_dir = VISUALIZATIONS_DIR
-    
-    metrics = ['train_acc', 'val_acc', 'train_loss', 'val_loss']
-    titles = ['Training Accuracy', 'Validation Accuracy', 'Training Loss', 'Validation Loss']
-    
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-    axes = axes.flatten()
-    
-    for ax, metric, title in zip(axes, metrics, titles):
-        for model_name, stats in models_stats.items():
-            if metric in stats:
-                ax.plot(stats[metric], label=model_name, linewidth=2)
-        ax.set_title(title, fontweight='bold')
-        ax.set_xlabel('Epoch')
-        ax.set_ylabel(metric.replace('_', ' ').title())
-        ax.legend(loc='best', fontsize=8)
-        ax.grid(alpha=0.3)
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(save_dir, "training_curves_all_models.png"), dpi=150)
-    plt.close()
-
 def plot_confusion_matrix(cm, class_names, model_name="Model", accuracy=None, auc=None):
     plt.rcParams.update({'font.size': 16})
     plt.figure(figsize=(10, 8))

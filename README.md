@@ -148,10 +148,10 @@ $$\text{SA}(X) = X \cdot \sigma(\text{Conv}_{3\times3}(X))$$
 
 The transformer encoder consists of standard encoder layers with:
 - Multi-head self-attention (4 heads)
-- Layer normalization (pre-norm)
+- Layer normalization after each residual connection (post-norm)
 - Feed-forward network (256→512→256)
-- Learnable positional embeddings
-- CLS token for classification
+- Learnable positional embeddings (512 positions, linearly interpolated to the 785 needed by Hybrid)
+- A CLS token is prepended, but attention pooling then runs over all tokens (CLS included)
 
 ### TinyHybrid Model
 
@@ -200,16 +200,15 @@ All models are evaluated using 3-fold cross-validation on the training set, with
 
 #### Key Training Constants
 
+Set in `src/config.py`; the batch size is the `--batch_size` option (default 32).
+
 | Constant | Value | Description |
 |----------|-------|-------------|
-| `BATCH_SIZE` | 64 | Training batch size |
 | `IMG_SIZE` | 224 | Input image resolution |
-| `NUM_CLASSES` | 4 | Number of tumor classes |
 | `SEED` | 42 | Random seed for reproducibility |
 | `N_FOLDS` | 3 | Cross-validation folds |
-| `HIDDEN_DIM` | 256 | Hidden dimension for Hybrid (64 for TinyHybrid) |
 | `MIN_DELTA` | 0.001 | Early stopping minimum improvement |
-| `WEIGHT_DECAY` | 1×10⁻⁴ | L2 regularization coefficient |
+| `WEIGHT_DECAY` | 1×10⁻⁴ | AdamW weight decay |
 
 ---
 
@@ -423,10 +422,10 @@ python main.py --mode analyze
 
 | Mode | Description |
 |------|-------------|
-| `train` | Train Hybrid model on full training set |
-| `cv` | Cross-validation for any model |
+| `train` | Train Hybrid once on the fixed 90/10 train/validation split |
+| `cv` | Cross-validation of one model (`--model`, e.g. `TinyHybrid`, `Tiny: No All Attn`, `MobileNetV3`) |
 | `baselines` | Train and evaluate all baseline models |
-| `ablation` | Run all ablation experiments |
+| `ablation` | Train every ablation once on the fixed split |
 | `test` | Evaluate all saved models on test set |
 | `pipeline` | Full experimental pipeline (recommended) |
 | `visualize` | Generate interpretability visualizations |
@@ -435,6 +434,7 @@ python main.py --mode analyze
 | `eda` | Exploratory data analysis |
 | `cross_eval` | Cross-dataset evaluation |
 | `benchmark` | Inference time and memory for all models |
+| `profile` | Load time, memory and inference latency of Hybrid |
 
 ---
 
@@ -442,16 +442,16 @@ python main.py --mode analyze
 
 ```
 TumorClassifier/
-├── main.py                    # Main entry point with all modes
+├── main.py                    # Entry point: one run_<mode>() function per --mode
 ├── src/
 │   ├── config.py              # Configuration and hyperparameters
 │   ├── data/
 │   │   ├── dataset.py         # Data loading and splitting
 │   │   └── transforms.py      # Augmentation and preprocessing
 │   ├── models/
-│   │   ├── hybrid.py          # Hybrid and TinyHybrid architectures
-│   │   ├── components.py      # Attention, Transformer components
-│   │   ├── ablation.py        # Ablation study configurations
+│   │   ├── hybrid.py          # CNN blocks, tokenizer, Hybrid and TinyHybrid (one shared class)
+│   │   ├── components.py      # Channel/spatial attention, Transformer, attention pooling
+│   │   ├── ablation.py        # The ten ablation variants, as a table
 │   │   └── baselines.py       # Pretrained baseline models
 │   ├── training/
 │   │   ├── trainer.py         # Training loop with early stopping
@@ -466,9 +466,8 @@ TumorClassifier/
 │       ├── plots.py           # Confusion matrix, results tables
 │       └── eda.py             # Dataset visualization
 ├── experiments/
-│   ├── models/                # Saved model weights
-│   ├── cv_results/            # Cross-validation results
-│   └── stats/                 # Training statistics
+│   ├── models/                # Weights (<name>_model.pth), CV results, result CSVs
+│   └── stats/                 # Training curves per run
 ├── visualizations/            # Generated figures
 └── figures/                   # Figures for documentation
 ```

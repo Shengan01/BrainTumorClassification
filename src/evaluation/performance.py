@@ -63,10 +63,10 @@ def measure_model_metrics(model_class, device):
     
     print(f"\nModel Loading Time: {model_load_time:.2f} ms")
     print(f"Memory Usage: {memory_usage:.2f} MB")
-    print(f"\nSingle Image Inference:")
+    print("\nSingle Image Inference:")
     print(f"  Average: {avg_single:.2f} ms ± {std_single:.2f} ms")
     print(f"  Throughput: {1000/avg_single:.2f} images/second")
-    print(f"\nBatch Inference (32 images):")
+    print("\nBatch Inference (32 images):")
     print(f"  Average: {avg_batch:.2f} ms ± {std_batch:.2f} ms")
     print(f"  Throughput: {32000/avg_batch:.2f} images/second")
     

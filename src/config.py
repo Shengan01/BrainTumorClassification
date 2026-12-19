@@ -7,14 +7,11 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # Paths - Organized structure
 BASE_EXPERIMENTS_DIR = "experiments"
 EXPERIMENTS_DIR = os.path.join(BASE_EXPERIMENTS_DIR, "models")
-CV_DIR = os.path.join(BASE_EXPERIMENTS_DIR, "cv_results")
 STATS_DIR = os.path.join(BASE_EXPERIMENTS_DIR, "stats")
 VISUALIZATIONS_DIR = "visualizations"
 
 # Data
-BATCH_SIZE = 64
 IMG_SIZE = 224
-NUM_CLASSES = 4
 SEED = 42
 N_FOLDS = 3
 CLASS_NAMES = ['Glioma', 'Meningioma', 'No Tumor', 'Pituitary']
@@ -44,13 +41,10 @@ PATIENCE_PRETRAINED = 5  # Less patience - should converge fast
 MIN_DELTA = 0.001
 WEIGHT_DECAY = 1e-4
 
-# Model Specifics
-HIDDEN_DIM = 256
-
 # Visualization Thresholds (higher = more focused/less noise)
-CNN_VIZ_PERCENTILE = 90   # Keep top 15% of CNN activations
-GRAD_VIZ_PERCENTILE = 90  # Keep top 15% of gradient/saliency maps
+CNN_VIZ_PERCENTILE = 90   # Keep the top 10% of CNN activations
+GRAD_VIZ_PERCENTILE = 90  # Keep the top 10% of gradient/saliency maps
 
 # Ensure directories exist
-for d in [EXPERIMENTS_DIR, CV_DIR, STATS_DIR, VISUALIZATIONS_DIR]:
+for d in [EXPERIMENTS_DIR, STATS_DIR, VISUALIZATIONS_DIR]:
     os.makedirs(d, exist_ok=True)

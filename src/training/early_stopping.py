@@ -1,5 +1,3 @@
-import numpy as np
-import torch
 
 class EarlyStopping:
     def __init__(self, patience=5, min_delta=0.0, mode='min'):
